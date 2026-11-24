@@ -1,0 +1,20 @@
+# Compilación de Rust
+/target
+
+# Entorno local (contiene credenciales locales)
+.env
+
+# Documentos de entrega, no parte del código fuente
+INFORME.md
+CODIGOS_INFORME.md
+
+# Logs temporales de pruebas
+*.out
+*.err
+*.log
+
+# Archivos del sistema / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

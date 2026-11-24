@@ -1,0 +1,279 @@
+{
+  "info": {
+    "_postman_id": "0c7f1b8e-6d4a-4f2b-9a31-5c8e7d2f1b90",
+    "name": "Pharmacy API - Taller ACID",
+    "description": "Colección para probar la API de Pharmacy Rx: CRUD de prescripciones, pruebas ACID, vistas adicionales y Circuit Breaker. URL base: http://localhost:3000",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "CRUD - Prescriptions",
+      "description": "Operaciones de consulta, registro, edición y eliminación de prescripciones.",
+      "item": [
+        {
+          "name": "GET / - Verificar frontend",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": []
+            },
+            "description": "Verifica que Axum entrega el frontend estático desde / y devuelve 200 OK con text/html."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /prescriptions - Listar todas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions"]
+            },
+            "description": "Devuelve todas las prescripciones registradas, incluyendo el nombre del paciente y del medicamento."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /prescriptions/1 - Obtener por ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/1",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "1"]
+            },
+            "description": "Devuelve una única prescripción por su identificador. Si no existe, responde 404 Not Found."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /prescriptions - Crear nueva",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"patient_id\": 1, \"medication_id\": 8, \"directions\": \"Evidencia Figura 18 - creada\", \"quantity\": 20, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 20, \"refills_remaining\": 1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:3000/prescriptions",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions"]
+            },
+            "description": "Registra una nueva prescripción dentro de una transacción. Responde 201 Created si el COMMIT es correcto."
+          },
+          "response": []
+        },
+        {
+          "name": "PUT /prescriptions/1 - Actualizar existente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"directions\": \"Tomar 1 tableta cada 12 horas\", \"quantity\": 60, \"prescriber_id\": 1, \"pharmacy_id\": 1, \"fill_date\": \"2026-11-21\", \"days_supply\": 30, \"refills_remaining\": 3}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/1",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "1"]
+            },
+            "description": "Actualiza los campos editables de la prescripción con ID 1. Devuelve el registro actualizado o 404 si no existe."
+          },
+          "response": []
+        },
+        {
+          "name": "DELETE /prescriptions/1 - Eliminar existente",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/1",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "1"]
+            },
+            "description": "Elimina físicamente la prescripción con ID 1. Responde 204 No Content o 404 si no existe."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Pruebas de Transacciones (ACID)",
+      "description": "Peticiones diseñadas para evidenciar rollback y aislamiento ante accesos concurrentes.",
+      "item": [
+        {
+          "name": "POST /prescriptions?simulate_error=true - Simular ROLLBACK",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"patient_id\": 1, \"medication_id\": 10, \"directions\": \"Evidencia ROLLBACK\", \"quantity\": 5, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 5, \"refills_remaining\": 0}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:3000/prescriptions?simulate_error=true",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions"],
+              "query": [
+                {
+                  "key": "simulate_error",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Fuerza un ROLLBACK controlado. Responde 500 con el mensaje 'Rollback simulado: prescripción no confirmada' y no inserta filas."
+          },
+          "response": []
+        },
+        {
+          "name": "POST /prescriptions/concurrent - Prueba de concurrencia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"patient_id\": 1, \"medication_id\": 9, \"directions\": \"Inserción concurrente\", \"quantity\": 15, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 15, \"refills_remaining\": 1}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/concurrent",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "concurrent"]
+            },
+            "description": "Lanza dos tareas simultáneas con el mismo DTO. Gracias a SELECT ... FOR UPDATE, solo una inserción se confirma y la otra es rechazada por duplicado."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Vistas Adicionales",
+      "description": "Endpoints de solo lectura que alimentan las vistas de pacientes y medicamentos del frontend.",
+      "item": [
+        {
+          "name": "GET /patients - Listar pacientes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/patients",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["patients"]
+            },
+            "description": "Devuelve el directorio completo de pacientes: ID, nombre, apellido, fecha de nacimiento, teléfono y correo."
+          },
+          "response": []
+        },
+        {
+          "name": "GET /medications - Listar medicamentos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/medications",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["medications"]
+            },
+            "description": "Devuelve el catálogo de medicamentos: ID, nombre genérico, marca, concentración, forma farmacéutica y clase terapéutica."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Circuit Breaker y Adapter",
+      "description": "Prueba del adaptador externo simulado y de la máquina de estados del Circuit Breaker.",
+      "item": [
+        {
+          "name": "GET /prescriptions/availability/1 - Probar Circuit Breaker",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/availability/1",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "availability", "1"]
+            },
+            "description": "Consulta disponibilidad del medicamento 1. Los tres primeros intentos fallan en CLOSED; el cuarto es rechazado con el circuito OPEN. Devuelve el estado del circuito en la respuesta."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    }
+  ]
+}
