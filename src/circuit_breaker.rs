@@ -3,7 +3,9 @@ use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 use tracing::{info, warn};
 
-use crate::adapters::external_pharmacy::ExternalPharmacyService;
+use crate::adapters::external_pharmacy::{
+    ExternalFailure, ExternalFailureKind, ExternalMode, ExternalPharmacyService,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -45,7 +47,11 @@ impl<T: ExternalPharmacyService> CircuitBreaker<T> {
         }
     }
 
-    pub async fn check_availability(&self, medication_id: i32) -> Result<bool, String> {
+    pub async fn check_availability(
+        &self,
+        medication_id: i32,
+        mode: ExternalMode,
+    ) -> Result<bool, ExternalFailure> {
         let started_at = Instant::now();
 
         {
@@ -59,10 +65,10 @@ impl<T: ExternalPharmacyService> CircuitBreaker<T> {
                         .unwrap_or(Duration::MAX);
 
                     if elapsed < Duration::from_secs(10) {
-                        return Err(
-                            "CircuitBreaker OPEN: llamada rechazada sin contactar al adaptador"
-                                .into(),
-                        );
+                        return Err(ExternalFailure::new(
+                            ExternalFailureKind::Unavailable,
+                            "CircuitBreaker OPEN: llamada rechazada sin contactar al adaptador",
+                        ));
                     }
 
                     state.state = State::HalfOpen;
@@ -70,7 +76,10 @@ impl<T: ExternalPharmacyService> CircuitBreaker<T> {
                 }
                 State::HalfOpen => {
                     if state.probing {
-                        return Err("CircuitBreaker HALF_OPEN: prueba en curso".into());
+                        return Err(ExternalFailure::new(
+                            ExternalFailureKind::Unavailable,
+                            "CircuitBreaker HALF_OPEN: prueba en curso",
+                        ));
                     }
                     state.probing = true;
                 }
@@ -78,7 +87,7 @@ impl<T: ExternalPharmacyService> CircuitBreaker<T> {
             }
         }
 
-        let result = self.service.check_availability(medication_id).await;
+        let result = self.service.check_availability(medication_id, mode).await;
         let mut state = self.state.lock().await;
 
         match result {

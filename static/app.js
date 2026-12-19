@@ -64,6 +64,53 @@ const submitBtn = document.getElementById("submitBtn");
 const simulateRow = document.getElementById("simulateRow");
 const toast = document.getElementById("toast");
 
+const authActionBtn = document.getElementById("authActionBtn");
+const authUserLabel = document.getElementById("authUserLabel");
+const sidebarAvatar = document.getElementById("sidebarAvatar");
+const sidebarUserName = document.getElementById("sidebarUserName");
+const sidebarUserRole = document.getElementById("sidebarUserRole");
+const sidebarUserProvider = document.getElementById("sidebarUserProvider");
+const dashboardGuestCard = document.getElementById("dashboardGuestCard");
+const dashboardProfileCard = document.getElementById("dashboardProfileCard");
+const dashboardSignInBtn = document.getElementById("dashboardSignInBtn");
+const profileAvatar = document.getElementById("profileAvatar");
+const profileName = document.getElementById("profileName");
+const profileEmail = document.getElementById("profileEmail");
+const providerBadge = document.getElementById("providerBadge");
+const roleBadge = document.getElementById("roleBadge");
+const profileProviderDetail = document.getElementById("profileProviderDetail");
+const profileRoleDetail = document.getElementById("profileRoleDetail");
+const profileUserId = document.getElementById("profileUserId");
+const profileSubject = document.getElementById("profileSubject");
+const profileSignOutBtn = document.getElementById("profileSignOutBtn");
+const loginOverlay = document.getElementById("loginOverlay");
+const closeLoginBtn = document.getElementById("closeLoginBtn");
+const loginCancelBtn = document.getElementById("loginCancelBtn");
+const loginForm = document.getElementById("loginForm");
+const loginAlert = document.getElementById("loginAlert");
+const loginEmail = document.getElementById("loginEmail");
+const loginPassword = document.getElementById("loginPassword");
+const loginSubmitBtn = document.getElementById("loginSubmitBtn");
+let currentUser = null;
+let authToken = null;
+
+function apiHeaders(extra = {}) {
+  const headers = { ...extra };
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  if (!authToken && !currentUser) headers["x-api-key"] = "pharmacy-admin";
+  return headers;
+}
+
+async function errorDetail(response) {
+  const text = await response.text();
+  try {
+    const data = JSON.parse(text);
+    return `${data.message} (${data.code}, requestId ${data.requestId})`;
+  } catch {
+    return text || "internal error";
+  }
+}
+
 const EDIT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4z" /></svg>';
 const DELETE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16" /><path d="M9 7V4h6v3" /><path d="M6 7l1 14h10l1-14" /></svg>';
 
@@ -150,11 +197,11 @@ function renderPrescriptions(prescriptions) {
 
 async function loadPrescriptions() {
   try {
-    const response = await fetch("/prescriptions");
+    const response = await fetch("/prescriptions", { headers: apiHeaders(), credentials: "include" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     renderPrescriptions(await response.json());
   } catch (error) {
-    appendEmptyRow(tbody, 7, `No se pudieron cargar las prescripciones: ${error.message}`);
+    appendEmptyRow(tbody, 7, `Could not load prescriptions: ${error.message}`);
     recordCount.textContent = "0 records";
   }
 }
@@ -180,11 +227,11 @@ function renderPatients(patients) {
 
 async function loadPatients() {
   try {
-    const response = await fetch("/patients");
+    const response = await fetch("/patients", { headers: apiHeaders(), credentials: "include" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     renderPatients(await response.json());
   } catch (error) {
-    appendEmptyRow(patientsBody, 6, `No se pudieron cargar los pacientes: ${error.message}`);
+    appendEmptyRow(patientsBody, 6, `Could not load patients: ${error.message}`);
     patientCount.textContent = "0 patients";
   }
 }
@@ -210,11 +257,11 @@ function renderMedications(medications) {
 
 async function loadMedications() {
   try {
-    const response = await fetch("/medications");
+    const response = await fetch("/medications", { headers: apiHeaders(), credentials: "include" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     renderMedications(await response.json());
   } catch (error) {
-    appendEmptyRow(medicationsBody, 6, `No se pudieron cargar los medicamentos: ${error.message}`);
+    appendEmptyRow(medicationsBody, 6, `Could not load medications: ${error.message}`);
     medicationCount.textContent = "0 medications";
   }
 }
@@ -325,7 +372,7 @@ async function submitForm(event) {
     payload.medication_id = Number(document.getElementById("medicationId").value);
 
     if (!payload.patient_id || !payload.medication_id) {
-      showModalAlert("Patient ID y Medication ID son obligatorios.");
+      showModalAlert("Patient ID and Medication ID are required.");
       return;
     }
   }
@@ -344,7 +391,8 @@ async function submitForm(event) {
   try {
     const response = await fetch(url, {
       method,
-      headers: { "Content-Type": "application/json" },
+      headers: apiHeaders({ "Content-Type": "application/json" }),
+      credentials: "include",
       body: JSON.stringify(payload),
     });
 
@@ -353,23 +401,23 @@ async function submitForm(event) {
       await loadPrescriptions();
       showToast(
         isEdit
-          ? "Prescripción actualizada correctamente"
-          : "Prescripción creada correctamente",
+          ? "Prescription updated successfully"
+          : "Prescription created successfully",
       );
       return;
     }
 
-    const detail = await response.text();
+    const detail = await errorDetail(response);
 
-    if (!isEdit && response.status === 500) {
-      showModalAlert(`ROLLBACK: la prescripción no fue guardada. Detalle: ${detail || "error interno"}`);
+    if (response.status === 500) {
+      showModalAlert(`The operation failed or was rolled back (HTTP 500). ${detail}`);
       return;
     }
 
-    const action = isEdit ? "actualizar" : "guardar";
-    showModalAlert(`No se pudo ${action} la prescripción (HTTP ${response.status}). ${detail}`);
+    const action = isEdit ? "update" : "create";
+    showModalAlert(`Could not ${action} the prescription (HTTP ${response.status}). ${detail}`);
   } catch (error) {
-    showModalAlert(`No se pudo conectar con el servidor: ${error.message}`);
+    showModalAlert(`Could not connect to the server: ${error.message}`);
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = isEdit ? "Save Changes" : "Create Prescription";
@@ -377,19 +425,23 @@ async function submitForm(event) {
 }
 
 async function deletePrescription(item) {
-  if (!confirm(`¿Eliminar la prescripción #${item.prescription_id}?`)) return;
+  if (!confirm(`Delete prescription #${item.prescription_id}?`)) return;
 
   try {
-    const response = await fetch(`/prescriptions/${item.prescription_id}`, { method: "DELETE" });
+    const response = await fetch(`/prescriptions/${item.prescription_id}`, {
+      method: "DELETE",
+      headers: apiHeaders(),
+      credentials: "include",
+    });
     if (response.ok) {
       await loadPrescriptions();
-      showToast("Prescripción eliminada correctamente");
+      showToast("Prescription deleted successfully");
       return;
     }
-    const detail = await response.text();
-    window.alert(`No se pudo eliminar la prescripción (HTTP ${response.status}). ${detail}`);
+    const detail = await errorDetail(response);
+    window.alert(`Could not delete the prescription (HTTP ${response.status}). ${detail}`);
   } catch (error) {
-    window.alert(`No se pudo conectar con el servidor: ${error.message}`);
+    window.alert(`Could not connect to the server: ${error.message}`);
   }
 }
 
@@ -410,7 +462,211 @@ modalOverlay.addEventListener("click", (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !modalOverlay.hidden) closeModal();
+  if (event.key !== "Escape") return;
+  if (!loginOverlay.hidden) closeLogin();
+  else if (!modalOverlay.hidden) closeModal();
 });
 
-setView("prescriptions");
+function showLoginAlert(message) {
+  loginAlert.textContent = message;
+  loginAlert.hidden = false;
+}
+
+function hideLoginAlert() {
+  loginAlert.hidden = true;
+  loginAlert.textContent = "";
+}
+
+function openLogin() {
+  hideLoginAlert();
+  loginForm.reset();
+  loginOverlay.hidden = false;
+  setTimeout(() => loginEmail.focus(), 0);
+}
+
+function closeLogin() {
+  loginOverlay.hidden = true;
+  hideLoginAlert();
+}
+
+function displayName(user) {
+  return user.name || user.email || user.provider_subject || "User";
+}
+
+function providerLabel(provider) {
+  switch (String(provider || "").toLowerCase()) {
+    case "google":
+      return "Google OIDC";
+    case "github":
+      return "GitHub OAuth";
+    case "auth0":
+      return "Auth0";
+    case "local":
+      return "Local JWT";
+    case "api_key":
+      return "API Key";
+    default:
+      return provider || "Unknown provider";
+  }
+}
+
+function roleLabel(role) {
+  if (role === "read_only") return "Read only";
+  return role || "user";
+}
+
+function initials(name) {
+  return String(name || "Guest User")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0] || "")
+    .join("")
+    .toUpperCase() || "GU";
+}
+
+function roleClass(role) {
+  return String(role || "user").toLowerCase().replace(/[^a-z0-9_-]/g, "");
+}
+
+function setAvatar(element, name, avatarUrl) {
+  element.replaceChildren();
+  if (avatarUrl) {
+    const image = document.createElement("img");
+    image.src = avatarUrl;
+    image.alt = "";
+    image.referrerPolicy = "no-referrer";
+    image.onerror = () => {
+      const fallback = document.createElement("span");
+      fallback.textContent = initials(name);
+      element.replaceChildren(fallback);
+    };
+    element.appendChild(image);
+    return;
+  }
+  const fallback = document.createElement("span");
+  fallback.textContent = initials(name);
+  element.appendChild(fallback);
+}
+
+function updateAuthUI() {
+  const user = currentUser;
+  const name = user ? displayName(user) : "Guest";
+  const provider = user ? providerLabel(user.provider) : "Not signed in";
+  const role = user ? roleLabel(user.role) : "Not signed in";
+
+  authUserLabel.textContent = user ? `${name} · ${provider}` : "Not signed in";
+  authActionBtn.textContent = user ? "Sign out" : "Sign in";
+
+  sidebarUserName.textContent = name;
+  sidebarUserRole.textContent = user ? `${role} account` : "Not signed in";
+  sidebarUserProvider.textContent = user ? provider : "";
+  sidebarUserProvider.hidden = !user;
+  setAvatar(sidebarAvatar, user ? name : "Guest", user?.avatar_url);
+
+  dashboardGuestCard.hidden = Boolean(user);
+  dashboardProfileCard.hidden = !user;
+
+  if (user) {
+    profileName.textContent = name;
+    profileEmail.textContent = user.email || "Email not provided";
+    providerBadge.textContent = provider;
+    roleBadge.textContent = role;
+    roleBadge.className = `role-badge role-${roleClass(user.role)}`;
+    profileProviderDetail.textContent = provider;
+    profileRoleDetail.textContent = role;
+    profileUserId.textContent = user.id ?? "—";
+    profileSubject.textContent = user.provider_subject || "—";
+    setAvatar(profileAvatar, name, user.avatar_url);
+  } else {
+    profileName.textContent = "Guest User";
+    profileEmail.textContent = "Email not provided";
+    providerBadge.textContent = "Local JWT";
+    roleBadge.className = "role-badge role-user";
+    roleBadge.textContent = "user";
+    profileProviderDetail.textContent = "—";
+    profileRoleDetail.textContent = "—";
+    profileUserId.textContent = "—";
+    profileSubject.textContent = "—";
+    setAvatar(profileAvatar, "Guest User", null);
+  }
+}
+
+async function refreshAuth() {
+  try {
+    const response = await fetch("/auth/me", { credentials: "include" });
+    if (response.ok) {
+      currentUser = await response.json();
+    } else {
+      currentUser = null;
+      authToken = null;
+    }
+  } catch (error) {
+    currentUser = null;
+    authToken = null;
+  }
+  updateAuthUI();
+  return currentUser;
+}
+
+async function handleLoginSubmit(event) {
+  event.preventDefault();
+  hideLoginAlert();
+  loginSubmitBtn.disabled = true;
+  loginSubmitBtn.textContent = "Signing in...";
+  try {
+    const response = await fetch("/auth/login", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: loginEmail.value.trim(), password: loginPassword.value }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      showLoginAlert(`${data.message || "Login failed"} (${data.code || response.status})`);
+      return;
+    }
+    authToken = data.access_token || null;
+    closeLogin();
+    const user = await refreshAuth();
+    const signedInName = user ? displayName(user) : data.user ? displayName(data.user) : "User";
+    showToast(`Signed in as ${signedInName}`);
+    setView("dashboard");
+  } catch (error) {
+    showLoginAlert(`Could not connect to the server: ${error.message}`);
+  } finally {
+    loginSubmitBtn.disabled = false;
+    loginSubmitBtn.textContent = "Sign in";
+  }
+}
+
+async function handleLogout() {
+  try {
+    await fetch("/auth/logout", { method: "POST", credentials: "include" });
+  } catch (error) {
+    showToast(`Sign-out request failed: ${error.message}`);
+  }
+  currentUser = null;
+  authToken = null;
+  await refreshAuth();
+  showToast("Signed out successfully.");
+  setView("dashboard");
+}
+
+authActionBtn.addEventListener("click", () => {
+  if (currentUser) handleLogout();
+  else openLogin();
+});
+dashboardSignInBtn.addEventListener("click", openLogin);
+profileSignOutBtn.addEventListener("click", handleLogout);
+closeLoginBtn.addEventListener("click", closeLogin);
+loginCancelBtn.addEventListener("click", closeLogin);
+loginForm.addEventListener("submit", handleLoginSubmit);
+loginOverlay.addEventListener("click", (event) => {
+  if (event.target === loginOverlay) closeLogin();
+});
+
+(async function init() {
+  await refreshAuth();
+  setView("dashboard");
+})();

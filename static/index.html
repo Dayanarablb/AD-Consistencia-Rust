@@ -47,10 +47,11 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="user-avatar">AR</div>
-        <div>
-          <div class="user-name">Ana Ruiz</div>
-          <div class="user-role">Pharmacist</div>
+        <div class="user-avatar" id="sidebarAvatar" aria-hidden="true">G</div>
+        <div class="sidebar-user-meta">
+          <div class="user-name" id="sidebarUserName">Guest</div>
+          <div class="user-role" id="sidebarUserRole">Not signed in</div>
+          <div class="user-provider" id="sidebarUserProvider" hidden></div>
         </div>
       </div>
     </aside>
@@ -62,14 +63,73 @@
           <h1 id="pageTitle">Prescriptions</h1>
           <p class="subtitle" id="pageSubtitle">Review and manage prescription records in one place.</p>
         </div>
-        <button class="btn btn-primary" id="openModalBtn" type="button">+ New Prescription</button>
+        <div class="topbar-actions">
+          <div id="authStatus" class="auth-status">
+            <span id="authUserLabel" class="auth-user-label">Not signed in</span>
+            <button class="btn btn-secondary btn-sm" id="authActionBtn" type="button">Sign in</button>
+          </div>
+          <button class="btn btn-primary" id="openModalBtn" type="button">+ New Prescription</button>
+        </div>
       </header>
 
       <section class="view" id="view-dashboard" hidden>
-        <div class="card placeholder-card">
-          <div class="placeholder-icon">Rx</div>
-          <h2>Welcome to Pharmacy Rx</h2>
-          <p>Use the sidebar to manage prescriptions, review patients and explore medications.</p>
+        <div class="card welcome-card" id="dashboardGuestCard">
+          <div class="welcome-card-body">
+            <div class="welcome-badge">Token authentication lab</div>
+            <div class="welcome-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.5 2.9 8.1 7 10 4.1-1.9 7-5.5 7-10V6z" /><path d="m9 12 2 2 4-4" /></svg>
+            </div>
+            <h2>Welcome to Pharmacy Rx</h2>
+            <p>Sign in to view your authenticated profile and access protected pharmacy resources securely.</p>
+            <div class="welcome-features" aria-label="Authentication features">
+              <span>Secure session</span>
+              <span>Provider sign-in</span>
+              <span>JWT-protected API</span>
+            </div>
+            <button class="btn btn-primary btn-lg" id="dashboardSignInBtn" type="button">Sign in securely</button>
+          </div>
+        </div>
+
+        <div class="card profile-card" id="dashboardProfileCard" hidden>
+          <div class="profile-header">
+            <div>
+              <div class="eyebrow">Authenticated session</div>
+              <h2>Authenticated User Profile</h2>
+              <p>Current identity from GET /auth/me.</p>
+            </div>
+            <button class="btn btn-secondary" id="profileSignOutBtn" type="button">Sign out</button>
+          </div>
+          <div class="profile-body">
+            <div class="profile-identity">
+              <div class="profile-avatar" id="profileAvatar" aria-hidden="true">GU</div>
+              <div class="profile-identity-copy">
+                <div class="profile-name" id="profileName">Guest User</div>
+                <div class="profile-email" id="profileEmail">Email not provided</div>
+              </div>
+              <div class="profile-badges">
+                <span class="provider-badge" id="providerBadge">Local JWT</span>
+                <span class="role-badge" id="roleBadge">user</span>
+              </div>
+            </div>
+            <dl class="profile-details">
+              <div>
+                <dt>Provider</dt>
+                <dd id="profileProviderDetail">Local JWT</dd>
+              </div>
+              <div>
+                <dt>Role</dt>
+                <dd id="profileRoleDetail">user</dd>
+              </div>
+              <div>
+                <dt>User ID</dt>
+                <dd id="profileUserId">—</dd>
+              </div>
+              <div>
+                <dt>Subject</dt>
+                <dd id="profileSubject">—</dd>
+              </div>
+            </dl>
+          </div>
         </div>
       </section>
 
@@ -254,8 +314,75 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="loginOverlay" hidden>
+    <div class="modal-card login-card" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+      <div class="modal-header auth-modal-header">
+        <div class="auth-modal-heading">
+          <div class="auth-modal-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /><circle cx="12" cy="15" r="1.2" /></svg>
+          </div>
+          <div>
+            <h2 id="loginTitle">Sign in to Pharmacy Rx</h2>
+            <p id="loginSubtitle">Choose a provider or use your local account.</p>
+          </div>
+        </div>
+        <button class="icon-btn" id="closeLoginBtn" type="button" aria-label="Close sign-in dialog">×</button>
+      </div>
+
+      <div class="modal-alert" id="loginAlert" role="alert" hidden></div>
+
+      <div class="auth-section-label">Continue with a provider</div>
+      <div class="oauth-buttons">
+        <a class="oauth-btn oauth-google" href="/auth/google/login">
+          <span class="oauth-icon" aria-hidden="true">
+            <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.5 30.4 0 24 0 14.6 0 6.5 5.4 2.6 13.3l7.9 6.1C12.3 13.5 17.6 9.5 24 9.5z" /><path fill="#4285F4" d="M46.9 24.6c0-1.6-.1-3.1-.4-4.6H24v9.1h12.9c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.3-10.1 7.3-17.5z" /><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-7.9-6.1a24 24 0 0 0 0 21.4z" /><path fill="#34A853" d="M24 48c6.4 0 11.8-2.1 15.7-5.7l-7.5-5.8c-2.1 1.4-4.8 2.2-8.2 2.2-6.4 0-11.7-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" /></svg>
+          </span>
+          <span class="oauth-label">Continue with Google</span>
+        </a>
+        <a class="oauth-btn oauth-github" href="/auth/github/login">
+          <span class="oauth-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.1 3.29 9.43 7.86 10.96.58.1.79-.25.79-.56v-2.01c-3.2.7-3.88-1.54-3.88-1.54-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.23-1.28-5.23-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18A11.1 11.1 0 0 1 12 6.7c.98 0 1.96.13 2.88.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.25 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z" /></svg>
+          </span>
+          <span class="oauth-label">Continue with GitHub</span>
+        </a>
+        <a class="oauth-btn oauth-auth0" href="/auth/auth0/login">
+          <span class="oauth-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.7 20.5 7v10L12 21.3 3.5 17V7z" /><path d="m8.4 16 3.6-8 3.6 8" /><path d="M9.8 13.3h4.4" /></svg>
+          </span>
+          <span class="oauth-label">Continue with Auth0</span>
+        </a>
+      </div>
+
+      <div class="auth-divider"><span>— or sign in with a local account —</span></div>
+
+      <form id="loginForm" class="local-login-form">
+        <div class="form-grid single-col">
+          <label class="field">
+            <span>Email</span>
+            <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="username" required />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input type="password" id="loginPassword" placeholder="Password" autocomplete="current-password" required />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" id="loginCancelBtn" type="button">Cancel</button>
+          <button class="btn btn-primary" id="loginSubmitBtn" type="submit">Sign in</button>
+        </div>
+      </form>
+
+      <div class="demo-credentials">
+        <span class="demo-label">Demo credentials</span>
+        <code>admin.demo@example.com</code>
+        <span class="demo-separator">/</span>
+        <code>Password123!</code>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?auth=2"></script>
 </body>
 </html>

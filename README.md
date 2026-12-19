@@ -169,31 +169,46 @@ docker compose restart db
 
 Luego repetir `GET http://localhost:3000/prescriptions`: los registros confirmados siguen disponibles.
 
-## 8. Usuario de prueba
+## 8. Credenciales de prueba
 
-La API **no implementa autenticación**: no hay login, token ni usuario de aplicación.
+La API usa autenticación por cabecera `x-api-key` (no hay login interactivo).
+
+| Credencial | Permisos | Uso |
+|---|---|---|
+| `pharmacy-admin` | Lectura y escritura | Por defecto en la colección de Postman y en el frontend |
+| `pharmacy-readonly` | Solo `GET` | Probar el escenario `403 FORBIDDEN` |
+
+Ejemplo:
+
+```powershell
+curl.exe -H "x-api-key: pharmacy-admin" "http://localhost:3000/prescriptions"
+```
+
+Sin la cabecera, la respuesta es `401 UNAUTHORIZED`. Con `pharmacy-readonly` en `POST`, `PUT` o `DELETE`, la respuesta es `403 FORBIDDEN`.
 
 - Usuario de PostgreSQL: `postgres` / `postgres`.
 - Datos semilla útiles:
   - `patient_id = 1` → John Smith.
   - `medication_id = 3` → Amoxicilina (`Amoxil`).
+  - `medication_id = 10` → par libre para pruebas de rollback con `patient_id = 1`.
   - `prescriber_id = 1` → Sarah Miller.
   - `pharmacy_id = 1` → CVS.
 - Un paciente inexistente para probar consistencia: `patient_id = 9999`.
 
 ## 9. Cómo provocar el error de ROLLBACK
 
-Enviar un `POST` con el parámetro `simulate_error=true`:
+Enviar un `POST` con el parámetro `simulate_error=true` y una credencial de administrador:
 
 ```http
 POST http://localhost:3000/prescriptions?simulate_error=true
+x-api-key: pharmacy-admin
 Content-Type: application/json
 ```
 
 ```json
 {
   "patient_id": 1,
-  "medication_id": 3,
+  "medication_id": 10,
   "directions": "Prueba de rollback",
   "quantity": 10,
   "fill_date": "2026-11-23",
@@ -207,13 +222,18 @@ Content-Type: application/json
 Con `curl.exe`:
 
 ```powershell
-curl.exe -i -X POST "http://localhost:3000/prescriptions?simulate_error=true" -H "Content-Type: application/json" -d '{"patient_id":1,"medication_id":3,"directions":"Prueba de rollback","quantity":10,"fill_date":"2026-11-23","prescriber_id":1,"pharmacy_id":1,"days_supply":10,"refills_remaining":0}'
+curl.exe -i -X POST "http://localhost:3000/prescriptions?simulate_error=true" -H "x-api-key: pharmacy-admin" -H "Content-Type: application/json" -d '{"patient_id":1,"medication_id":10,"directions":"Prueba de rollback","quantity":10,"fill_date":"2026-11-23","prescriber_id":1,"pharmacy_id":1,"days_supply":10,"refills_remaining":0}'
 ```
 
 Respuesta esperada: **500 Internal Server Error** con el cuerpo:
 
-```text
-Rollback simulado: prescripción no confirmada
+```json
+{
+  "status": 500,
+  "code": "TRANSACTION_ROLLBACK",
+  "message": "La operación fue revertida; no se guardaron cambios.",
+  "requestId": "..."
+}
 ```
 
 El conteo de filas no cambia:
@@ -230,10 +250,11 @@ Llamar cuatro veces seguidas a:
 
 ```http
 GET http://localhost:3000/prescriptions/availability/1
+x-api-key: pharmacy-admin
 ```
 
 ```powershell
-1..4 | ForEach-Object { curl.exe -s -i "http://localhost:3000/prescriptions/availability/1" }
+1..4 | ForEach-Object { curl.exe -s -i -H "x-api-key: pharmacy-admin" "http://localhost:3000/prescriptions/availability/1" }
 ```
 
 Comportamiento esperado:
@@ -245,7 +266,7 @@ Esperar 10 segundos y repetir:
 
 ```powershell
 Start-Sleep -Seconds 10
-curl.exe -s -i "http://localhost:3000/prescriptions/availability/1"
+curl.exe -s -i -H "x-api-key: pharmacy-admin" "http://localhost:3000/prescriptions/availability/1"
 ```
 
 Debe devolver **200 OK**, por ejemplo:
@@ -256,12 +277,22 @@ Debe devolver **200 OK**, por ejemplo:
 
 La llamada siguiente devuelve `{"circuit":"CLOSED","available":true}`.
 
+Para probar los errores de dependencia:
+
+```powershell
+curl.exe -s -i -H "x-api-key: pharmacy-admin" "http://localhost:3000/prescriptions/availability/1?simulate_invalid=true"
+curl.exe -s -i -H "x-api-key: pharmacy-admin" "http://localhost:3000/prescriptions/availability/3?simulate_timeout=true"
+```
+
+El primero responde `502 UPSTREAM_INVALID_RESPONSE` y el segundo `504 UPSTREAM_TIMEOUT`.
+
 ## 11. Cómo ejecutar la prueba concurrente
 
 La prueba lanza dos inserciones simultáneas con el **mismo par paciente-medicamento**; una se confirma y la otra se rechaza.
 
 ```http
 POST http://localhost:3000/prescriptions/concurrent
+x-api-key: pharmacy-admin
 Content-Type: application/json
 ```
 
@@ -280,7 +311,7 @@ Content-Type: application/json
 ```
 
 ```powershell
-curl.exe -i -X POST "http://localhost:3000/prescriptions/concurrent" -H "Content-Type: application/json" -d '{"patient_id":1,"medication_id":8,"directions":"Insercion concurrente","quantity":15,"fill_date":"2026-11-23","prescriber_id":1,"pharmacy_id":1,"days_supply":15,"refills_remaining":1}'
+curl.exe -i -X POST "http://localhost:3000/prescriptions/concurrent" -H "x-api-key: pharmacy-admin" -H "Content-Type: application/json" -d '{"patient_id":1,"medication_id":8,"directions":"Insercion concurrente","quantity":15,"fill_date":"2026-11-23","prescriber_id":1,"pharmacy_id":1,"days_supply":15,"refills_remaining":1}'
 ```
 
 Resultado esperado:
@@ -399,6 +430,7 @@ Sí se versiona:
 - `src/**` y `static/**`.
 - `init.sql`, `schema.sql`, `sample_data.sql`, `analysis_queries.sql`.
 - `Pharmacy_API_Postman_Collection.json`.
+- `GUIA_LABORATORIO_GESTION_ERRORES.md`, `INFORME_GESTION_ERRORES.md` y `CODIGOS_GESTION_ERRORES.md`.
 - `BD_BautistaBravoDayanaraLisseth.backup` y `BD_BautistaBravoDayanaraLisseth.sql` (respaldos exigidos).
 
 Para verificar qué archivos serán ignorados antes de subir:
@@ -426,3 +458,114 @@ git pull origin main --allow-unrelated-histories
 ```
 
 Después de clonar el repositorio en otra máquina, el primer paso es `Copy-Item .env.example .env` y luego seguir la sección 5.
+
+## 14. Gestión de errores en servicios
+
+La API responde todos los fallos con el contrato:
+
+```json
+{
+  "status": 409,
+  "code": "BUSINESS_CONFLICT",
+  "message": "Ya existe una prescripción para este paciente y medicamento.",
+  "requestId": "97a39b74-436e-44ba-9703-854268e2e0df"
+}
+```
+
+La cabecera `x-request-id` contiene el mismo UUID y permite localizar el detalle técnico en los logs de `cargo run`. El detalle interno nunca se envía en el cuerpo de la respuesta.
+
+### Matriz rápida
+
+| HTTP | `code` | Cómo provocarlo |
+|---:|---|---|
+| 400 | `VALIDATION_ERROR` | `GET /prescriptions/0` |
+| 401 | `UNAUTHORIZED` | `GET /prescriptions` sin `x-api-key` |
+| 403 | `FORBIDDEN` | `POST /prescriptions` con `x-api-key: pharmacy-readonly` |
+| 404 | `NOT_FOUND` | `GET /prescriptions/999999` |
+| 409 | `BUSINESS_CONFLICT` | Crear paciente 1 / medicamento 3 |
+| 429 | `RATE_LIMITED` | `GET /prescriptions?rate_limit_test=true` |
+| 500 | `TRANSACTION_ROLLBACK` | `POST /prescriptions?simulate_error=true` |
+| 500 | `INTERNAL_ERROR` | `POST /prescriptions?simulate_unexpected=true` |
+| 502 | `UPSTREAM_INVALID_RESPONSE` | `GET /prescriptions/availability/1?simulate_invalid=true` |
+| 503 | `SERVICE_UNAVAILABLE` | `GET /prescriptions/availability/2` |
+| 503 | `DATABASE_UNAVAILABLE` | `docker compose stop db` y luego `GET /patients` |
+| 504 | `UPSTREAM_TIMEOUT` | `GET /prescriptions/availability/3?simulate_timeout=true` |
+
+Ejemplo de validación:
+
+```powershell
+curl.exe -i -H "x-api-key: pharmacy-admin" "http://localhost:3000/prescriptions/0"
+```
+
+Ejemplo de límite de peticiones:
+
+```powershell
+curl.exe -i -H "x-api-key: pharmacy-admin" "http://localhost:3000/prescriptions?rate_limit_test=true"
+```
+
+Debe incluir `retry-after: 60`.
+
+Tras detener la base, reiniciarla siempre con:
+
+```powershell
+docker compose start db
+```
+
+La guía con el formato IEEE y el orden de capturas desde la Figura 1 está en `GUIA_LABORATORIO_GESTION_ERRORES.md`. Los fragmentos para pegar en cada código están en `CODIGOS_GESTION_ERRORES.md`.
+
+## 12. Token-based authentication (current implementation)
+
+This version adds authentication and authorization to the existing project:
+
+- **Local JWT (HS256)** signed by the backend for local login/register.
+- **Google OAuth 2.0 / OIDC** with state, nonce validation, and id_token verification (Google JWKS).
+- **GitHub OAuth 2.0** with state, code exchange, profile/email lookup, and local session.
+- **Auth0** as an external provider (RS256, JWKS/iss/ud/xp validation).
+- **Protected endpoints** via Authorization: Bearer <token> (and session cookie), with legacy x-api-key support.
+
+### Environment variables
+
+Configure .env from .env.example (do not commit .env):
+
+`nv
+JWT_SECRET=...
+JWT_ISSUER=pharmacy-rust-tx
+JWT_AUDIENCE=pharmacy-rust-tx-api
+JWT_EXPIRATION_SECS=3600
+OAUTH_STATE_SECRET=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+GOOGLE_REDIRECT_URI=http://localhost:3000/auth/google/callback
+GITHUB_CLIENT_ID=...
+GITHUB_CLIENT_SECRET=...
+GITHUB_REDIRECT_URI=http://localhost:3000/auth/github/callback
+AUTH0_DOMAIN=...
+AUTH0_CLIENT_ID=...
+AUTH0_CLIENT_SECRET=...
+AUTH0_AUDIENCE=...
+AUTH0_REDIRECT_URI=http://localhost:3000/auth/auth0/callback
+`
+
+### Authentication endpoints
+
+- POST /auth/register / POST /auth/login (local, returns JWT)
+- GET /auth/me / POST /auth/logout
+- POST /auth/token/inspect (decodes without verification and verifies signature/claims)
+- GET /auth/google/login + /auth/google/callback
+- GET /auth/github/login + /auth/github/callback
+- GET /auth/auth0/login + /auth/auth0/callback
+- Protected resources: GET /api/profile (authenticated), GET /api/admin/report (dmin role)
+
+### Quick test (PowerShell)
+
+```powershell
+$body = @{ email = "demo@example.com"; password = "Password123!"; name = "Demo User" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "http://localhost:3000/auth/register" -ContentType "application/json" -Body $body
+
+$login = @{ email = "demo@example.com"; password = "Password123!" } | ConvertTo-Json
+$res = Invoke-RestMethod -Method Post -Uri "http://localhost:3000/auth/login" -ContentType "application/json" -Body $login
+curl.exe -i "http://localhost:3000/api/profile" -H "Authorization: Bearer $($res.access_token)"
+```
+
+The frontend at http://localhost:3000/ includes sign-in buttons (Google/GitHub/Auth0 and local), shows the authenticated profile, and supports sign-out.
+

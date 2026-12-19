@@ -1,35 +1,10 @@
-use anyhow::{anyhow, Result};
 use sqlx::PgPool;
-use std::fmt;
+use tracing::info;
 
+use crate::errors::{ApiResult, AppError};
 use crate::models::{CreatePrescriptionDto, PrescriptionResponse, UpdatePrescriptionDto};
 use crate::observers::Observer;
 use crate::repositories::prescription_repo::PrescriptionRepo;
-
-#[derive(Debug)]
-pub enum ServiceError {
-    NotFound(i32),
-    Database(sqlx::Error),
-}
-
-pub type ServiceResult<T> = std::result::Result<T, ServiceError>;
-
-impl fmt::Display for ServiceError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ServiceError::NotFound(id) => write!(f, "Prescripción {} no encontrada", id),
-            ServiceError::Database(error) => write!(f, "Error de base de datos: {}", error),
-        }
-    }
-}
-
-impl std::error::Error for ServiceError {}
-
-impl From<sqlx::Error> for ServiceError {
-    fn from(error: sqlx::Error) -> Self {
-        ServiceError::Database(error)
-    }
-}
 
 pub struct PrescriptionService {
     observers: Vec<Box<dyn Observer>>,
@@ -46,23 +21,24 @@ impl PrescriptionService {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn create_prescription_transactional(
         &self,
         pool: &PgPool,
         dto: &CreatePrescriptionDto,
         force_rollback: bool,
-    ) -> Result<i32> {
+        simulate_unexpected: bool,
+    ) -> ApiResult<i32> {
         let mut tx = pool.begin().await?;
 
         if PrescriptionRepo::lock_and_check_duplicate(&mut tx, dto.patient_id, dto.medication_id)
             .await?
         {
             tx.rollback().await?;
-            return Err(anyhow!(
-                "Ya existe una prescripción para el paciente {} y el medicamento {}",
-                dto.patient_id,
-                dto.medication_id
-            ));
+            return Err(AppError::conflict(
+                "Ya existe una prescripción para este paciente y medicamento.",
+            )
+            .with_details("Conflicto de negocio detectado antes del INSERT."));
         }
 
         let prescription_id = sqlx::query_scalar::<_, i32>(
@@ -96,11 +72,21 @@ impl PrescriptionService {
 
         if force_rollback {
             tx.rollback().await?;
-            return Err(anyhow!("Rollback simulado: prescripción no confirmada"));
+            return Err(AppError::rollback()
+                .with_details(format!("ROLLBACK controlado tras INSERT id={}.", prescription_id)));
+        }
+
+        if simulate_unexpected {
+            tx.rollback().await?;
+            return Err(AppError::internal(
+                "Ocurrió un error inesperado; la operación no se completó.",
+            )
+            .with_details("Fallo de programación simulado después del INSERT."));
         }
 
         tx.commit().await?;
         self.notify("PRESCRIPTION_CREATED");
+        info!(prescription_id, "prescripción confirmada");
         Ok(prescription_id)
     }
 
@@ -108,10 +94,10 @@ impl PrescriptionService {
         &self,
         pool: &PgPool,
         prescription_id: i32,
-    ) -> ServiceResult<PrescriptionResponse> {
+    ) -> ApiResult<PrescriptionResponse> {
         PrescriptionRepo::get_by_id(pool, prescription_id)
             .await?
-            .ok_or(ServiceError::NotFound(prescription_id))
+            .ok_or_else(|| AppError::not_found("Prescripción", prescription_id))
     }
 
     pub async fn update(
@@ -119,18 +105,18 @@ impl PrescriptionService {
         pool: &PgPool,
         prescription_id: i32,
         dto: &UpdatePrescriptionDto,
-    ) -> ServiceResult<PrescriptionResponse> {
+    ) -> ApiResult<PrescriptionResponse> {
         let updated = PrescriptionRepo::update(pool, prescription_id, dto)
             .await?
-            .ok_or(ServiceError::NotFound(prescription_id))?;
+            .ok_or_else(|| AppError::not_found("Prescripción", prescription_id))?;
 
         self.notify("PRESCRIPTION_UPDATED");
         Ok(updated)
     }
 
-    pub async fn delete(&self, pool: &PgPool, prescription_id: i32) -> ServiceResult<()> {
+    pub async fn delete(&self, pool: &PgPool, prescription_id: i32) -> ApiResult<()> {
         if !PrescriptionRepo::delete(pool, prescription_id).await? {
-            return Err(ServiceError::NotFound(prescription_id));
+            return Err(AppError::not_found("Prescripción", prescription_id));
         }
 
         self.notify("PRESCRIPTION_DELETED");

@@ -1,9 +1,17 @@
 {
   "info": {
     "_postman_id": "0c7f1b8e-6d4a-4f2b-9a31-5c8e7d2f1b90",
-    "name": "Pharmacy API - Taller ACID",
-    "description": "Colección para probar la API de Pharmacy Rx: CRUD de prescripciones, pruebas ACID, vistas adicionales y Circuit Breaker. URL base: http://localhost:3000",
+    "name": "Pharmacy API - Taller ACID y Gestión de Errores",
+    "description": "Colección para probar la API de Pharmacy Rx: CRUD, ACID, Circuit Breaker y matriz de errores 400/401/403/404/409/429/500/502/503/504. URL base: http://localhost:3000. Todas las peticiones privadas usan x-api-key: pharmacy-admin.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "x-api-key", "type": "string" },
+      { "key": "value", "value": "pharmacy-admin", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
   },
   "item": [
     {
@@ -14,6 +22,7 @@
           "name": "GET / - Verificar frontend",
           "request": {
             "method": "GET",
+            "auth": { "type": "noauth" },
             "header": [],
             "url": {
               "raw": "http://localhost:3000/",
@@ -38,7 +47,7 @@
               "port": "3000",
               "path": ["prescriptions"]
             },
-            "description": "Devuelve todas las prescripciones registradas, incluyendo el nombre del paciente y del medicamento."
+            "description": "Devuelve todas las prescripciones registradas. Requiere x-api-key: pharmacy-admin."
           },
           "response": []
         },
@@ -62,20 +71,11 @@
           "name": "POST /prescriptions - Crear nueva",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
               "raw": "{\"patient_id\": 1, \"medication_id\": 8, \"directions\": \"Evidencia Figura 18 - creada\", \"quantity\": 20, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 20, \"refills_remaining\": 1}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "options": { "raw": { "language": "json" } }
             },
             "url": {
               "raw": "http://localhost:3000/prescriptions",
@@ -84,7 +84,7 @@
               "port": "3000",
               "path": ["prescriptions"]
             },
-            "description": "Registra una nueva prescripción dentro de una transacción. Responde 201 Created si el COMMIT es correcto."
+            "description": "Registra una nueva prescripción dentro de una transacción. Responde 201 Created con message y prescriptionId."
           },
           "response": []
         },
@@ -92,20 +92,11 @@
           "name": "PUT /prescriptions/1 - Actualizar existente",
           "request": {
             "method": "PUT",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
               "raw": "{\"directions\": \"Tomar 1 tableta cada 12 horas\", \"quantity\": 60, \"prescriber_id\": 1, \"pharmacy_id\": 1, \"fill_date\": \"2026-11-21\", \"days_supply\": 30, \"refills_remaining\": 3}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "options": { "raw": { "language": "json" } }
             },
             "url": {
               "raw": "http://localhost:3000/prescriptions/1",
@@ -144,20 +135,11 @@
           "name": "POST /prescriptions?simulate_error=true - Simular ROLLBACK",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
               "raw": "{\"patient_id\": 1, \"medication_id\": 10, \"directions\": \"Evidencia ROLLBACK\", \"quantity\": 5, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 5, \"refills_remaining\": 0}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "options": { "raw": { "language": "json" } }
             },
             "url": {
               "raw": "http://localhost:3000/prescriptions?simulate_error=true",
@@ -165,14 +147,9 @@
               "host": ["localhost"],
               "port": "3000",
               "path": ["prescriptions"],
-              "query": [
-                {
-                  "key": "simulate_error",
-                  "value": "true"
-                }
-              ]
+              "query": [{ "key": "simulate_error", "value": "true" }]
             },
-            "description": "Fuerza un ROLLBACK controlado. Responde 500 con el mensaje 'Rollback simulado: prescripción no confirmada' y no inserta filas."
+            "description": "Fuerza un ROLLBACK controlado. Responde 500 TRANSACTION_ROLLBACK con requestId y no inserta filas."
           },
           "response": []
         },
@@ -180,20 +157,11 @@
           "name": "POST /prescriptions/concurrent - Prueba de concurrencia",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\"patient_id\": 1, \"medication_id\": 9, \"directions\": \"Inserción concurrente\", \"quantity\": 15, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 15, \"refills_remaining\": 1}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "raw": "{\"patient_id\": 1, \"medication_id\": 9, \"directions\": \"Insercion concurrente\", \"quantity\": 15, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 15, \"refills_remaining\": 1}",
+              "options": { "raw": { "language": "json" } }
             },
             "url": {
               "raw": "http://localhost:3000/prescriptions/concurrent",
@@ -202,7 +170,7 @@
               "port": "3000",
               "path": ["prescriptions", "concurrent"]
             },
-            "description": "Lanza dos tareas simultáneas con el mismo DTO. Gracias a SELECT ... FOR UPDATE, solo una inserción se confirma y la otra es rechazada por duplicado."
+            "description": "Lanza dos tareas simultáneas con el mismo DTO. Solo una inserción se confirma; la otra se rechaza por duplicado."
           },
           "response": []
         }
@@ -224,7 +192,7 @@
               "port": "3000",
               "path": ["patients"]
             },
-            "description": "Devuelve el directorio completo de pacientes: ID, nombre, apellido, fecha de nacimiento, teléfono y correo."
+            "description": "Devuelve el directorio completo de pacientes."
           },
           "response": []
         },
@@ -240,7 +208,7 @@
               "port": "3000",
               "path": ["medications"]
             },
-            "description": "Devuelve el catálogo de medicamentos: ID, nombre genérico, marca, concentración, forma farmacéutica y clase terapéutica."
+            "description": "Devuelve el catálogo de medicamentos."
           },
           "response": []
         }
@@ -262,7 +230,217 @@
               "port": "3000",
               "path": ["prescriptions", "availability", "1"]
             },
-            "description": "Consulta disponibilidad del medicamento 1. Los tres primeros intentos fallan en CLOSED; el cuarto es rechazado con el circuito OPEN. Devuelve el estado del circuito en la respuesta."
+            "description": "Los tres primeros intentos fallan en CLOSED; el cuarto es rechazado con el circuito OPEN."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Gestión de errores - Matriz HTTP",
+      "description": "Un escenario por cada código solicitado. Copiar el requestId de la respuesta y buscarlo en los logs de cargo run.",
+      "item": [
+        {
+          "name": "400 - Validación de entrada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/0",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "0"]
+            },
+            "description": "ID 0 no válido. Esperado: 400 VALIDATION_ERROR con requestId."
+          },
+          "response": []
+        },
+        {
+          "name": "401 - Sin credencial",
+          "request": {
+            "method": "GET",
+            "auth": { "type": "noauth" },
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions"]
+            },
+            "description": "Sin cabecera x-api-key. Esperado: 401 UNAUTHORIZED con requestId."
+          },
+          "response": []
+        },
+        {
+          "name": "403 - Credencial de solo lectura",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "apikey",
+              "apikey": [
+                { "key": "key", "value": "x-api-key", "type": "string" },
+                { "key": "value", "value": "pharmacy-readonly", "type": "string" },
+                { "key": "in", "value": "header", "type": "string" }
+              ]
+            },
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"patient_id\": 1, \"medication_id\": 9, \"directions\": \"Intento de escritura denegado\", \"quantity\": 1, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 1, \"refills_remaining\": 0}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "http://localhost:3000/prescriptions",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions"]
+            },
+            "description": "Credencial pharmacy-readonly en una operación de escritura. Esperado: 403 FORBIDDEN."
+          },
+          "response": []
+        },
+        {
+          "name": "404 - Recurso inexistente",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/999999",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "999999"]
+            },
+            "description": "Prescripción inexistente. Esperado: 404 NOT_FOUND con mensaje controlado."
+          },
+          "response": []
+        },
+        {
+          "name": "409 - Conflicto de negocio (duplicado)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"patient_id\": 1, \"medication_id\": 3, \"directions\": \"Conflicto de negocio\", \"quantity\": 10, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 10, \"refills_remaining\": 0}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "http://localhost:3000/prescriptions",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions"]
+            },
+            "description": "Par paciente 1 / medicamento 3 ya existe. Esperado: 409 BUSINESS_CONFLICT."
+          },
+          "response": []
+        },
+        {
+          "name": "429 - Límite de peticiones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions?rate_limit_test=true",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions"],
+              "query": [{ "key": "rate_limit_test", "value": "true" }]
+            },
+            "description": "Escenario forzado. Esperado: 429 RATE_LIMITED, header retry-after: 60."
+          },
+          "response": []
+        },
+        {
+          "name": "500 - Error inesperado con rollback",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"patient_id\": 1, \"medication_id\": 10, \"directions\": \"Fallo inesperado controlado\", \"quantity\": 5, \"fill_date\": \"2026-11-23\", \"prescriber_id\": 1, \"pharmacy_id\": 1, \"days_supply\": 5, \"refills_remaining\": 0}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "http://localhost:3000/prescriptions?simulate_unexpected=true",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions"],
+              "query": [{ "key": "simulate_unexpected", "value": "true" }]
+            },
+            "description": "Fallo de programación simulado después del INSERT. Esperado: 500 INTERNAL_ERROR, rollback y sin fila nueva."
+          },
+          "response": []
+        },
+        {
+          "name": "502 - Respuesta inválida del servicio externo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/availability/1?simulate_invalid=true",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "availability", "1"],
+              "query": [{ "key": "simulate_invalid", "value": "true" }]
+            },
+            "description": "El Adapter devuelve una respuesta no JSON. Esperado: 502 UPSTREAM_INVALID_RESPONSE."
+          },
+          "response": []
+        },
+        {
+          "name": "503 - Servicio externo no disponible",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/availability/2",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "availability", "2"]
+            },
+            "description": "Fallo normal del Adapter simulado. Esperado: 503 SERVICE_UNAVAILABLE con estado del circuito."
+          },
+          "response": []
+        },
+        {
+          "name": "504 - Timeout del servicio externo",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/prescriptions/availability/3?simulate_timeout=true",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["prescriptions", "availability", "3"],
+              "query": [{ "key": "simulate_timeout", "value": "true" }]
+            },
+            "description": "El Adapter supera el tiempo de espera. Esperado: 504 UPSTREAM_TIMEOUT."
+          },
+          "response": []
+        },
+        {
+          "name": "503 - Base de datos no disponible (manual)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:3000/patients",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "3000",
+              "path": ["patients"]
+            },
+            "description": "Ejecutar docker compose stop db antes de enviar; luego docker compose start db. Esperado: 503 DATABASE_UNAVAILABLE."
           },
           "response": []
         }
@@ -270,10 +448,7 @@
     }
   ],
   "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:3000",
-      "type": "string"
-    }
+    { "key": "baseUrl", "value": "http://localhost:3000", "type": "string" },
+    { "key": "adminKey", "value": "pharmacy-admin", "type": "string" }
   ]
 }

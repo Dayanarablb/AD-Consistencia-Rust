@@ -1,14 +1,17 @@
-use axum::{extract::State, http::StatusCode, Json};
+use axum::{extract::{Extension, State}, Json};
+use serde_json::{json, Value};
 
-use crate::models::Patient;
+use crate::errors::{ApiResult, AppError, RequestId, WithRequestId};
 use crate::repositories::patient_repo::PatientRepo;
 use crate::state::AppState;
 
 pub async fn get_patients(
     State(state): State<AppState>,
-) -> Result<Json<Vec<Patient>>, (StatusCode, String)> {
-    match PatientRepo::get_all(&state.pool).await {
-        Ok(data) => Ok(Json(data)),
-        Err(error) => Err((StatusCode::INTERNAL_SERVER_ERROR, error.to_string())),
-    }
+    Extension(request_id): Extension<RequestId>,
+) -> ApiResult<Json<Value>> {
+    let data = PatientRepo::get_all(&state.pool)
+        .await
+        .map_err(AppError::from)
+        .with_request_id(&request_id)?;
+    Ok(Json(json!(data)))
 }

@@ -1,6 +1,8 @@
 use sqlx::{PgPool, Postgres, Transaction};
 
+use crate::errors::ApiResult;
 use crate::models::{PrescriptionResponse, UpdatePrescriptionDto};
+use crate::errors::AppError;
 
 pub struct PrescriptionRepo;
 
@@ -110,20 +112,32 @@ impl PrescriptionRepo {
         tx: &mut Transaction<'_, Postgres>,
         patient_id: i32,
         medication_id: i32,
-    ) -> Result<bool, sqlx::Error> {
+    ) -> ApiResult<bool> {
         sqlx::query_scalar::<_, i32>(
             "SELECT patient_id FROM patients WHERE patient_id = $1 FOR UPDATE",
         )
         .bind(patient_id)
         .fetch_one(&mut **tx)
-        .await?;
+        .await
+        .map_err(|error| match error {
+            sqlx::Error::RowNotFound => {
+                AppError::validation("El paciente indicado no existe.")
+            }
+            other => AppError::from(other),
+        })?;
 
         sqlx::query_scalar::<_, i32>(
             "SELECT medication_id FROM medications WHERE medication_id = $1 FOR UPDATE",
         )
         .bind(medication_id)
         .fetch_one(&mut **tx)
-        .await?;
+        .await
+        .map_err(|error| match error {
+            sqlx::Error::RowNotFound => {
+                AppError::validation("El medicamento indicado no existe.")
+            }
+            other => AppError::from(other),
+        })?;
 
         let existing: Option<i32> = sqlx::query_scalar(
             "SELECT prescription_id FROM prescriptions WHERE patient_id = $1 AND medication_id = $2 LIMIT 1",

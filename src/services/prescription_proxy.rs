@@ -1,9 +1,9 @@
-use anyhow::{anyhow, Result};
 use chrono::Utc;
 use sqlx::PgPool;
 use std::sync::Arc;
 use tracing::info;
 
+use crate::errors::ApiResult;
 use crate::models::CreatePrescriptionDto;
 use crate::services::prescription_service::PrescriptionService;
 
@@ -21,17 +21,16 @@ impl PrescriptionServiceProxy {
         pool: &PgPool,
         dto: &CreatePrescriptionDto,
         simulate_error: bool,
+        simulate_unexpected: bool,
         caller: &'static str,
-    ) -> Result<i32> {
+    ) -> ApiResult<i32> {
         let timestamp = Utc::now().format("%Y-%m-%d %H:%M:%S%.3f UTC");
         info!("[{}] Llamada a crear prescripción a las {}", caller, timestamp);
 
-        if dto.patient_id <= 0 {
-            return Err(anyhow!("patient_id debe ser mayor a 0"));
-        }
+        dto.validate()?;
 
         self.inner
-            .create_prescription_transactional(pool, dto, simulate_error)
+            .create_prescription_transactional(pool, dto, simulate_error, simulate_unexpected)
             .await
     }
 }
